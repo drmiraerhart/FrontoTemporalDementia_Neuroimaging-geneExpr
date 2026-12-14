@@ -80,8 +80,8 @@ All paths in the code are relative to the repository root, so run every step fro
 ## How to run
 
 1. **Extract the expression data.** Place the masks and the Hallmark file in `./data`, then run `01_AHBA_CVR_extraction.ipynb` from top to bottom in Jupyter. This is the slowest step, because the AHBA data are downloaded and preprocessed for six donors.
-2. **Run the quality control and the differential expression analysis.** Knit `02_exploration_AllenHumanBrain.Rmd` (the "Knit" button in RStudio or `rmarkdown::render("02_exploration_AllenHumanBrain.Rmd")`).
-3. **Run the gene set enrichment analysis.** Render `03_gene_set_analysis.qmd` with Quarto (`quarto render 03_gene_set_analysis.qmd`).
+2. **Run the quality control and the differential expression analysis.** Knit `02_exploration_AllenHumanBrain.Rmd` 
+3. **Run the gene set enrichment analysis.** Render `03_gene_set_analysis.qmd` with Quarto 
 
 ## Analysis steps
 
@@ -98,7 +98,7 @@ Output in `./output/AHBA`: `Expression_CVR2.csv`, `Expression_CVR3.csv`, `Expres
 - Matches every sample to its donor and adds the donor metadata (sex, age, ethnicity).
 - Computes a PCA of all samples of a data set (target and control) and plots the first two principal components coloured by donor, sex, age and ethnicity.
 - Identifies outliers by their Mahalanobis distance from the centroid in the PC1-PC2 plane (chi-square cutoff, alpha = 0.01), removes them and repeats the PCA.
-- Plots the expression distribution of 20 randomly selected genes.
+- Plots the expression distribution of 20 randomly selected genes (only for visual illustration).
 - Fits a two-group design (target vs. control) per gene with `limma` for CVR2 and CVR3, applies empirical Bayes moderation and Benjamini-Hochberg correction, and creates volcano plots.
 
 Output in `./output/limma`: `stat_CVR2.RDS` and `stat_CVR3.RDS` (one row per gene with `t`, `geneName`, `pAdjust` and `logFC`).
@@ -116,25 +116,15 @@ Output in `./output/figures`: `GSEA_hallmark_results_CVR2.jpg`, `GSEA_hallmark_r
 
 Output in `./output`: `HALLMARKDESCRIPTIONTABLE.RDS`.
 
-## Methods
-
-- **Preprocessing.** The expression data are processed with the default `abagen` workflow, which follows the pipeline proposed by Arnatkeviciute et al. (2019): probes are mapped to genes with the Re-Annotator toolkit, probes that do not exceed background noise in more than 50% of the samples are excluded, the probe with the highest differential stability is selected when the probe-to-gene mapping is ambiguous, and expression values are normalized with a scaled robust sigmoid normalization across genes and across samples within each donor. Tissue samples are assigned to the masks by their MNI coordinates.
-- **Quality control.** Outliers are defined by their Mahalanobis distance in the PC1-PC2 plane (chi-square cutoff, alpha = 0.01) and removed before the differential expression analysis. In the original analysis, 42 samples were removed from the CVR2 data set and 25 from the CVR3 data set.
-- **Differential gene expression.** `limma` fits a linear model per gene (target vs. control) and moderates the gene-wise variance with empirical Bayes. Genes with an FDR-corrected p-value below 0.01 and a log fold change above |0.2| are considered differentially expressed.
-- **Gene set enrichment.** Hallmark gene sets are tested with `GSEA()` (set size 15 to 500, p-value cutoff 0.05, Benjamini-Hochberg correction). GO Biological Process terms are tested with `gseGO()` (set size 10 to 500, p-value cutoff 0.05). The separate analyses of up- and downregulated genes use `scoreType = "pos"` and `scoreType = "neg"`.
-
 ## Notes
 
-- **abagen version.** The notebook uses the `abagen` API available from version 0.1 (`fetch_microarray()`, `get_samples_in_mask()`, `fetch_donor_info()` and `abagen.io.read_annotation()`) with default preprocessing parameters. The exact version used for the original analysis is not recorded in this repository.
-- **Reproducibility.** The Hallmark analysis is run with a fixed seed (`seed = TRUE`). The GO analyses are permutation-based and are run without a seed, so their results can differ slightly between runs.
-- **Gene symbols.** The expression tables are read with `read.csv()`, which converts symbols such as `HLA-A` to `HLA.A`. These few genes are therefore not matched to the gene sets in step 03.
 - **Original results.** In the original analysis, the Hallmark analysis revealed six significantly suppressed pathways, and the GO analysis 115 (CVR2) and 84 (CVR3) significant gene sets, mostly suppressed in the target regions. Details are shown in `Summary.html`.
 
 ## References
 
 - Arnatkeviciute A, Fulcher BD, Fornito A (2019). A practical guide to linking brain-wide gene expression and neuroimaging data. *NeuroImage* 189:353-367.
 - Hawrylycz MJ et al. (2012). An anatomically comprehensive atlas of the adult human brain transcriptome. *Nature* 489:741-744.
-- Koutsouleris N et al. (2022). Exploring links between psychosis and frontotemporal dementia using multimodal machine learning: dementia praecox revisited. *JAMA Psychiatry* 79(9):907-919.
+- Koutsouleris, N., Pantelis, C., Velakoulis, D., McGuire, P., Dwyer, D. B., Urquijo-Castro, M. F., ... & Schroeter, M. L. (2022). Exploring links between psychosis and frontotemporal dementia using multimodal machine learning: dementia praecox revisited. *JAMA psychiatry*, 79(9), 907-919.
 - Liberzon A et al. (2015). The Molecular Signatures Database (MSigDB) hallmark gene set collection. *Cell Systems* 1(6):417-425.
 - Markello RD et al. (2021). Standardizing workflows in imaging transcriptomics with the abagen toolbox. *eLife* 10:e72129.
 - Ritchie ME et al. (2015). limma powers differential expression analyses for RNA-sequencing and microarray experiments. *Nucleic Acids Research* 43(7):e47.
