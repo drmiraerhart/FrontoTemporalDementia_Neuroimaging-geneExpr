@@ -1,0 +1,430 @@
+---
+title: "Perform gene set enrichment analysis"
+format: html
+---
+
+```{r}
+knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
+```
+
+```{r}
+#| include = FALSE
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(purrr)
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(ggplot2)
+```
+
+# Data
+
+```{r}
+results_CRV2 <- readRDS("./data/FrontoTemporalDementia/stat_CVR2.RDS")
+results_CRV3 <- readRDS("./data/FrontoTemporalDementia/stat_CVR3.RDS")
+
+hallmark <- read.gmt("./data/FrontoTemporalDementia/h.all.v2024.1.Hs.symbols.gmt.txt") 
+```
+
+```{r}
+# Remove rows with NA gene names or NA t-statistics
+gene_list_CRV2 <- results_CRV2 %>%
+  dplyr::select(geneName, t) %>%
+  dplyr::filter(!is.na(geneName) & !is.na(t))
+
+gene_list_CRV3 <- results_CRV3 %>%
+  dplyr::select(geneName, t) %>%
+  dplyr::filter(!is.na(geneName) & !is.na(t))
+```
+# Remove duplicated gene names
+```{r}
+# GSEA requires unique gene names --> keep the one with the maximum absolute t-statistic
+gene_list_CRV2 <- gene_list_CRV2 %>%
+  group_by(geneName) %>%
+  slice_max(abs(t), n = 1, with_ties = FALSE) %>% # Keep row with max abs t-stat
+  ungroup()
+
+gene_list_CRV3 <- gene_list_CRV3 %>%
+  group_by(geneName) %>%
+  slice_max(abs(t), n = 1, with_ties = FALSE) %>% # Keep row with max abs t-stat
+  ungroup()
+```
+# Prepare input format for pathway enrichment
+```{r}
+# Create the named, sorted vector
+gene_list_ranked_CRV2 <- gene_list_CRV2$t
+names(gene_list_ranked_CRV2) <- gene_list_CRV2$geneName
+gene_list_ranked_CRV2 <- sort(gene_list_ranked_CRV2, decreasing = TRUE)
+
+# for CVR3
+gene_list_ranked_CRV3 <- gene_list_CRV3$t
+names(gene_list_ranked_CRV3) <- gene_list_CRV3$geneName
+gene_list_ranked_CRV3 <- sort(gene_list_ranked_CRV3, decreasing = TRUE)
+```
+
+# use homo sapiens set from hallmark gene set
+```{r}
+gsea_results_H <- GSEA(
+  geneList = gene_list_ranked_CRV2,     
+  TERM2GENE = hallmark,         # Data frame mapping terms to genes
+  minGSSize = 15,                 
+  maxGSSize = 500,                 
+  pvalueCutoff = 0.05,             # Significance threshold for NES (Nominal p-value, not adjusted)
+  pAdjustMethod = "BH",          
+  verbose = TRUE,                 
+  seed = TRUE                      # For reproducibility of permutation
+)
+
+gsea_df_CVR2 <- as.data.frame(gsea_results_H)
+```
+# results of gene set enrichment for CVR2
+```{r}
+if (!is.null(gsea_results_H) && nrow(as.data.frame(gsea_results_H)) > 0) {
+  print(head(as.data.frame(gsea_results_H)))
+  
+  if (nrow(as.data.frame(gsea_results_H)) > 0) {
+    # Dot plot: shows enrichment score and gene count
+    print(dotplot(gsea_results_H, showCategory = 50, split = ".sign") + facet_grid(~.sign) +
+            ggtitle("Dotplot for Hallmark GSEA (split by NES sign)"))
+  }
+} else {
+  print("No significant GSEA results found for MSigDB Hallmark.")
+}
+
+```
+
+```{r}
+ggplot(gsea_df_CVR2, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() +
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + # Color 
+  labs(
+    x = "Hallmark Gene Set",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), # Adjust font size for pathway names
+    plot.title = element_text(hjust = 0.5, face = "bold") # Center and bold title
+  )
+
+ggsave("./output/figures/GSEA_hallmark_results_CVR2.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+```
+
+
+# CVR3
+```{r}
+gsea_results_H_CVR3 <- GSEA(
+  geneList = gene_list_ranked_CRV3, 
+  TERM2GENE = hallmark,            
+  minGSSize = 15,                  
+  maxGSSize = 500,                 
+  pvalueCutoff = 0.05,             
+  pAdjustMethod = "BH",            
+  verbose = TRUE,                  
+  seed = TRUE                  
+)
+gsea_df <- as.data.frame(gsea_results_H_CVR3)
+
+```
+# view significantly enriched pathways
+
+```{r}
+if (!is.null(gsea_results_H_CVR3) && nrow(as.data.frame(gsea_results_H)) > 0) {
+  print(head(as.data.frame(gsea_results_H)))
+  
+  if (nrow(as.data.frame(gsea_results_H_CVR3)) > 0) {
+    # Dot plot: shows enrichment score and gene count
+    print(dotplot(gsea_results_H_CVR3, showCategory = 50, split = ".sign") + facet_grid(~.sign) +
+            ggtitle("Dotplot for Hallmark GSEA (split by NES sign)"))
+  }
+} else {
+  print("No significant GSEA results found for MSigDB Hallmark.")
+}
+
+```
+
+# Plot gene set enrichments
+```{r}
+
+ggplot(gsea_df, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() +
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + 
+  labs(
+    x = "Hallmark Gene Set",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), 
+    plot.title = element_text(hjust = 0.5, face = "bold") 
+  )
+
+ggsave("./output/figures/GSEA_hallmark_results_CVR3.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+```
+# create a table with descriptions of the sig. pathways
+```{r}
+table_PathDesc <- gsea_df %>%
+  subset(select = c(Description)) %>%
+  mutate(Description = ifelse(Description == "HALLMARK_XENOBIOTIC_METABOLISM","Genes encoding proteins involved in processing of drugs and other xenobiotics.", Description),
+        Description = ifelse(Description == "HALLMARK_COAGULATION", "Genes encoding components of blood coagulation system; also up-regulated in platelets.", Description),
+       Description = ifelse(Description == "HALLMARK_FATTY_ACID_METABOLISM", "Genes encoding proteins involved in metabolism of fatty acids.", Description),
+       Description = ifelse(Description == "HALLMARK_CHOLESTEROL_HOMEOSTASIS", "Genes involved in cholesterol homeostasis.", Description),
+       Description = ifelse(Description == "HALLMARK_COMPLEMENT", "Genes encoding components of the complement system, which is part of the innate immune system.", Description),
+       Description = ifelse(Description == "HALLMARK_APICAL_JUNCTION", "Genes encoding components of apical junction complex.", Description)
+  ) 
+
+saveRDS(table_PathDesc, "./output/HALLMARKDESCRIPTIONTABLE.RDS")
+```
+
+# gene set enrichment with GO terms
+## CVR2 first
+```{r}
+# Perform GSEA with GO terms
+gsea_GO_CVR2 <- gseGO(
+  geneList = gene_list_ranked_CRV2,        
+  ont = "BP",                     
+  OrgDb = org.Hs.eg.db,          
+  keyType = "SYMBOL",            
+  minGSSize = 10,                
+  maxGSSize = 500,               
+  pvalueCutoff = 0.05,        
+  verbose = TRUE                
+)
+
+```
+
+```{r}
+DF_gsea_GO_CVR2 <- as.data.frame(gsea_GO_CVR2)
+
+top_10_GO_CVR2 <- DF_gsea_GO_CVR2 %>%
+  # Create absolute NES column
+  mutate(abs_NES = abs(NES)) %>%
+  # Order by absolute NES and take top 10
+  arrange(desc(abs_NES)) %>%
+  slice_head(n=10)
+
+ggplot(top_10_GO_CVR2, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() + # Flips the x and y axes, making pathway names easier to read
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + 
+  labs(
+    x = "GO-terms gene sets",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), # Adjust font size for pathway names
+    plot.title = element_text(hjust = 0.5, face = "bold") # Center and bold title
+  )
+
+ggsave("./output/figures/GSEA_GO_results_CVR2.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+```
+
+## CVR3
+```{r}
+# Perform GSEA with GO terms
+gsea_GO_CVR3 <- gseGO(
+  geneList = gene_list_ranked_CRV3,        
+  ont = "BP",                     
+  OrgDb = org.Hs.eg.db,         
+  keyType = "SYMBOL",            
+  minGSSize = 10,                
+  maxGSSize = 500,               
+  pvalueCutoff = 0.05,         
+  verbose = TRUE                
+)
+
+```
+
+```{r}
+DF_gsea_GO_CVR3 <- as.data.frame(gsea_GO_CVR3)
+
+top_10_GO_CVR3 <- DF_gsea_GO_CVR3 %>%
+  mutate(abs_NES = abs(NES)) %>%
+  arrange(desc(abs_NES)) %>%
+  slice_head(n=10)
+
+ggplot(top_10_GO_CVR3, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() + 
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + 
+  labs(
+    x = "GO-terms gene sets",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), # Adjust font size for pathway names
+    plot.title = element_text(hjust = 0.5, face = "bold") # Center and bold title
+  )
+
+ggsave("./output/figures/GSEA_GO_results_CVR3.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+```
+
+## Perform seperated GSEA (up. and downregulated seperatly)
+### CVR2
+```{r}
+positive_CVR2 <- results_CRV2 %>%
+  filter(logFC > 0)
+negative_CVR2 <- results_CRV2 %>%
+  filter(logFC < 0)
+
+# CVR3
+positive_CVR3 <- results_CRV3 %>%
+  filter(logFC > 0)
+negative_CVR3 <- results_CRV3 %>%
+  filter(logFC < 0)
+```
+
+### repeat the analysis
+```{r}
+# rank the gene list CVR2
+positiveCVR2_ranked <- positive_CVR2$t
+names(positiveCVR2_ranked) <- positive_CVR2$geneName
+positiveCVR2_ranked <- sort(positiveCVR2_ranked, decreasing = TRUE)
+
+negativeCVR2_ranked <- negative_CVR2$t
+names(negativeCVR2_ranked) <- negative_CVR2$geneName
+negativeCVR2_ranked <- sort(negativeCVR2_ranked, decreasing = TRUE)
+
+# CVR3
+positiveCVR3_ranked <- positive_CVR3$t
+names(positiveCVR3_ranked) <- positive_CVR3$geneName
+positiveCVR3_ranked <- sort(positiveCVR3_ranked, decreasing = TRUE)
+
+negativeCVR3_ranked <- negative_CVR3$t
+names(negativeCVR3_ranked) <- negative_CVR3$geneName
+negativeCVR3_ranked <- sort(negativeCVR3_ranked, decreasing = TRUE)
+```
+
+## GO terms analysis
+```{r}
+# Perform GSEA with GO terms
+GSEA_CVR2_pos <- gseGO(
+  geneList = positiveCVR2_ranked,     
+  ont = "BP",                     
+  OrgDb = org.Hs.eg.db,          
+  keyType = "SYMBOL",           
+  minGSSize = 10,                
+  maxGSSize = 500,               
+  pvalueCutoff = 0.05,          
+  verbose = TRUE,                 
+  scoreType = "pos"
+)
+
+
+GSEA_CVR2_neg <- gseGO(
+  geneList = negativeCVR2_ranked,     
+  ont = "BP",                     
+  OrgDb = org.Hs.eg.db,          
+  keyType = "SYMBOL",            
+  minGSSize = 10,                
+  maxGSSize = 500,               
+  pvalueCutoff = 0.05,          
+  verbose = TRUE,                 
+  scoreType = "neg"
+)
+
+DF_GSEA_CVR2_neg <- as.data.frame(GSEA_CVR2_neg)
+
+top_10_GO_CVR2_neg <- DF_GSEA_CVR2_neg %>%
+  mutate(abs_NES = abs(NES)) %>%
+  arrange(desc(abs_NES)) 
+
+ggplot(top_10_GO_CVR2_neg, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() + 
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + 
+  labs(
+    x = "GO-terms gene sets",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), 
+    plot.title = element_text(hjust = 0.5, face = "bold") 
+  )
+
+ggsave("./output/figures/GSEA_GO_results_CVR2_downregulated.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+
+```
+
+```{r}
+# Perform GSEA with GO terms for CVR3
+# upregulated
+GSEA_CVR3_pos <- gseGO(
+  geneList = positiveCVR3_ranked,     
+  ont = "BP",                     
+  OrgDb = org.Hs.eg.db,          
+  keyType = "SYMBOL",            
+  minGSSize = 10,                
+  maxGSSize = 500,               
+  pvalueCutoff = 0.05,          
+  verbose = TRUE,                 
+  scoreType = "pos"
+)
+
+DF_GSEA_CVR3_pos <- as.data.frame(GSEA_CVR3_pos)
+
+top_10_GO_CVR3_pos <- DF_GSEA_CVR3_pos %>%
+  mutate(abs_NES = abs(NES)) %>%
+  arrange(desc(abs_NES)) 
+
+ggplot(top_10_GO_CVR3_pos, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() + 
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + 
+  labs(
+    x = "GO-terms gene sets",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), 
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+
+ggsave("./output/figures/GSEA_GO_results_CVR3_upregulated.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+
+# down regulated
+
+GSEA_CVR3_neg <- gseGO(
+  geneList = negativeCVR3_ranked,     
+  ont = "BP",                     
+  OrgDb = org.Hs.eg.db,          
+  keyType = "SYMBOL",         
+  minGSSize = 10,                
+  maxGSSize = 500,             
+  pvalueCutoff = 0.05,         
+  verbose = TRUE,                 
+  scoreType = "neg"
+)
+
+DF_GSEA_CVR3_neg <- as.data.frame(GSEA_CVR3_neg)
+
+top_10_GO_CVR3_neg <- DF_GSEA_CVR3_neg %>%
+  mutate(abs_NES = abs(NES)) %>%
+  arrange(desc(abs_NES)) 
+
+ggplot(top_10_GO_CVR3_neg, aes(x = reorder(Description, NES), y = NES, fill = p.adjust)) +
+  geom_col(width = 0.5) +
+  coord_flip() + 
+  scale_fill_gradient(low = rgb(207, 74, 59, maxColorValue = 255), high = rgb(123, 80, 75, maxColorValue = 255), name = "Adjusted p-value") + 
+  labs(
+    x = "GO-terms gene sets",
+    y = "Normalized Enrichment Score (NES)"
+  ) +
+  theme_minimal() + # A clean theme
+  theme(
+    axis.text.y = element_text(size = 10), 
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+
+ggsave("./output/figures/GSEA_GO_results_CVR3_downregulated.jpg",  units = "cm", width = 10, height = 8, scale = 2, dpi = 300 )
+
+```
+
+
