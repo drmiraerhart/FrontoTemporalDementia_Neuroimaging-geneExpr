@@ -1,0 +1,590 @@
+---
+title: "Exploration_AllenHumanBrain"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+* library
+```{r library}
+rm(list = ls())
+library(dplyr)
+library(tidyverse)
+library(ggh4x)
+library(RColorBrewer)
+library(limma)
+library(EnhancedVolcano)
+library(stats)
+library(RColorBrewer)
+library(factoextra)
+library(gridExtra)
+```
+
+*data
+
+```{r}
+
+  CVR2 <- read.csv("./data/FrontoTemporalDementia/Expression_CVR2.csv")
+CVR2_id <- CVR2$well_id
+CVR2 <- CVR2 %>%
+  subset(select = -well_id)
+Control2 <- read.csv("./data/FrontoTemporalDementia/Expression_CVR2Control.csv")
+Control2_id <- Control2$well_id
+Control2 <- Control2 %>%
+  subset(select = -well_id)
+CVR3 <- read.csv("./data/FrontoTemporalDementia/Expression_CVR3.csv")
+CVR3_id <- CVR3$well_id
+CVR3 <- CVR3 %>%
+  subset(select = -well_id)
+Control3 <- read.csv("./data/FrontoTemporalDementia/Expression_CVR3Control.csv")
+Control3_id <- Control3$well_id
+Control3 <- Control3 %>%
+  subset(select = -well_id)
+
+# load the sample to donor matching files
+Don1 <- read.csv("./data/FrontoTemporalDementia/15697_samples.csv")
+Don2 <- read.csv("./data/FrontoTemporalDementia/15496_samples.csv")
+Don3 <- read.csv("./data/FrontoTemporalDementia/14380_samples.csv")
+Don4 <- read.csv("./data/FrontoTemporalDementia/12876_samples.csv")
+Don5 <- read.csv("./data/FrontoTemporalDementia/10021_samples.csv")
+Don6 <- read.csv("./data/FrontoTemporalDementia/9861_samples.csv")
+
+DonorInfo <- read.csv("./data/FrontoTemporalDementia/donor_info.csv")
+DonorInfo <- DonorInfo %>%
+  mutate(DonID = c("Don6","Don5","Don4","Don3","Don2","Don1")) %>%
+  mutate(sex = as.factor(sex),
+         ethnicity = as.factor(ethnicity),
+         DonID = as.factor(DonID))
+```
+# calculating the median of each measured gene expression
+```{#r}
+CVR2_flat <- CVR2 %>%
+  summarize(across(everything(), \(x) median(x, na.rm = TRUE)))
+
+CVR3_flat <- CVR3 %>%
+  summarize(across(everything(), \(x) median(x, na.rm = TRUE)))
+
+CVR2_Control <- Control2 %>%
+  summarize(across(everything(), \(x) median(x, na.rm = TRUE)))
+
+CVR3_Control <- Control3 %>%
+  summarize(across(everything(), \(x) median(x, na.rm = TRUE)))
+```
+
+# re-format the data for limma
+
+```{# r}
+CVR2_long <- CVR2_flat %>% pivot_longer(cols = everything(), names_to = "Gene", values_to = "CVR2")
+CVR2_Con_long <- CVR2_Control %>% pivot_longer(cols = everything(), names_to = "Gene", values_to = "CVR2_Con")
+CVR3_long <- CVR3_flat %>% pivot_longer(cols = everything(), names_to = "Gene", values_to = "CVR3")
+CVR3_Con_long <- CVR3_Control %>% pivot_longer(cols = everything(), names_to = "Gene", values_to = "CVR3_Con")
+
+input_exp <- data.frame(
+  Gene = CVR2_long$Gene,
+  CVR2 = CVR2_long$CVR2,
+  CVR2_Con = CVR2_Con_long$CVR2_Con,
+  CVR3 = CVR3_long$CVR3, 
+  CVR3_Con = CVR3_Con_long$CVR3_Con
+)
+```
+# create a data frame that encodes donor to sample matching
+
+```{r}
+# for CVR2 first
+# Function to find which data frame contains a specific integer in its well_id column
+find_dataframe <- function(value, dataframes) {
+  # For each data frame, check if the value exists in well_id column
+  for (df_name in names(dataframes)) {
+    if (value %in% dataframes[[df_name]]$well_id) {
+      return(df_name)
+    }
+  }
+  # Return NA if not found in any data frame
+  return(NA)
+}
+
+# Combine all integers into one vector
+all_integers <- c(CVR2_id, Control2_id)
+
+# Create a list of all your donor data frames
+all_dfs <- list(
+  "Don1" = Don1,
+  "Don2" = Don2,
+  "Don3" = Don3,
+  "Don4" = Don4,
+  "Don5" = Don5,
+  "Don6" = Don6
+)
+
+# Create a vector to store the matching data frame names
+matching_dfs <- sapply(all_integers, find_dataframe, dataframes = all_dfs)
+
+# Create a new data frame with one row
+# Column names will be the integers, values will be the data frame names
+result_df_CVR2 <- as.data.frame(t(matching_dfs))
+colnames(result_df_CVR2) <- all_integers
+
+colnames(result_df_CVR2) <- paste0("int_", seq_along(all_integers))
+
+categoricals_set1 <-result_df_CVR2 %>%
+  pivot_longer(cols = everything(), names_to = "variable", values_to = "value") %>%
+  mutate(row_id = row_number())
+
+# Join with DonorInfo
+categoricals_set1 <- categoricals_set1 %>%
+  left_join(DonorInfo, by = c("value" = "DonID")) 
+
+```
+
+
+```{r}
+# for CVR3
+all_integers <- c(CVR3_id, Control3_id)
+matching_dfs <- sapply(all_integers, find_dataframe, dataframes = all_dfs)
+
+result_df_CVR3 <- as.data.frame(t(matching_dfs))
+colnames(result_df_CVR3) <- all_integers
+
+colnames(result_df_CVR3) <- paste0("int_", seq_along(all_integers))
+
+categoricals_set2 <-result_df_CVR3 %>%
+  pivot_longer(cols = everything(), names_to = "variable", values_to = "value") %>%
+  mutate(row_id = row_number())
+
+# Join with DonorInfo
+categoricals_set2 <- categoricals_set2 %>%
+  left_join(DonorInfo, by = c("value" = "DonID")) 
+```
+
+# Run PCA to check whether we still have donor effects present in the data
+```{r}
+PCA_set1_thres2 <- rbind(CVR2, Control2) 
+IDs_PCAset1 <- as.factor(unlist(result_df_CVR2[1, ]))
+sex <- unlist(categoricals_set1$sex)
+age <- unlist(categoricals_set1$age)
+ethnicity <- unlist(categoricals_set1$ethnicity)
+pca_result_set1 <- prcomp(PCA_set1_thres2, scale = TRUE)
+pc_set1 <- as.data.frame(pca_result_set1$x)
+pc_set1$ID <- IDs_PCAset1
+pc_set1$sex <- sex
+pc_set1$age <- age
+pc_set1$ethnicity <- ethnicity
+
+p1 <- ggplot(pc_set1, aes(x = PC1, y = PC2, col = factor(ID))) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Set3", labels=c("donor 1", "donor 2", "donor 3", "donor 4", "donor 5", "donor 6")) +
+  labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+ggsave("./output/figures/PCA1_CVR2.jpg", p1, units = "cm", width = 20, height = 30, scale = 2, dpi = 300)
+```
+
+* plot age, sex, ethnicity
+```{r}
+
+p2 <- ggplot(pc_set1, aes(x = PC1, y = PC2, col = sex)) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Set2", labels=c("female", "male")) +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+
+p3 <- ggplot(pc_set1, aes(x = PC1, y = PC2, col = age)) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  #scale_colour_brewer(palette = "Set2") +
+ # labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+
+
+p4 <- ggplot(pc_set1, aes(x = PC1, y = PC2, col = ethnicity)) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Accent", labels = c("African American", "Caucasian", "Hispanic")) +
+ # labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+combinedPlots <- grid.arrange(p1, p2, p3, p4, ncol= 2)
+
+ggsave("./output/figures/PCA1_CVR2_allCategoricals.jpg", combinedPlots, units = "cm", width = 14, height = 12, scale = 2, dpi = 300)
+```
+
+
+```{r}
+pc_matrix <- as.matrix(pc_set1[, c("PC1", "PC2")])
+center <- colMeans(pc_matrix)
+cov_matrix <- cov(pc_matrix)
+mahalanobis_dist <- mahalanobis(pc_matrix, center, cov_matrix)
+# define the threshold for outliers based on  chi distribution
+alpha <- 0.01
+cutoff <- qchisq(1 - alpha, df = 2)
+outlier_indices <- which(mahalanobis_dist > cutoff)
+outlier_ids <- rownames(pc_set1)[outlier_indices]
+
+# visualize
+pc_set1$outlier <- "No"
+pc_set1$outlier[outlier_indices] <- "Yes"
+
+o1 <- ggplot(pc_set1, aes(x = PC1, y = PC2, color = outlier)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(values = c("No" = "black", "Yes" = "red")) +
+  theme_minimal() +
+  labs(title = "PCA plot with outliers highlighted") +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+```
+
+# remove outlier samples and repeat
+```{r}
+# removal of 42 outliers identified with mahalanobis distance
+PCA_set1_thres2_mod <- rbind(CVR2, Control2) 
+PCA_set1_thres2_mod <- PCA_set1_thres2_mod %>%
+  rowid_to_column() %>%
+  filter(!rowid %in% outlier_ids) %>%
+  dplyr::select(-rowid)
+
+n_outliersRem_CVR2 <- nrow(CVR2) - sum(outlier_indices <= nrow(CVR2))
+n_outliersRem_Control2 <- nrow(Control2) - (length(outlier_indices) - sum(outlier_indices <= nrow(CVR2)))
+
+IDs_PCAset1 <- as.factor(unlist(result_df_CVR2[1, ]))
+pca_result_set1_mod <- prcomp(PCA_set1_thres2_mod, scale = TRUE)
+pc_set1_mod <- as.data.frame(pca_result_set1_mod$x)
+pc_set1_mod$ID <- IDs_PCAset1[-as.numeric(outlier_ids)]
+
+o2 <- ggplot(pc_set1_mod, aes(x = PC1, y = PC2, col = factor(ID))) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Set3", labels=c("donor 1", "donor 2", "donor 3", "donor 4", "donor 5", "donor 6")) +
+  labs(color = "donor id") +
+  labs(title = "results PCA after outlier removal")+
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+outliersCombined <- grid.arrange(o1, o2, ncol = 1)
+ggsave("./output/figures/PCA1_CVR2_outliersRemoved.jpg", outliersCombined, units = "cm", width = 12, height = 10, scale = 2, dpi = 300)
+```
+
+
+# same for other data set
+```{r}
+PCA_set2_thres3 <- rbind(CVR3, Control3) 
+IDs_PCAset2 <- as.factor(unlist(result_df_CVR3[1, ]))
+pca_result_set2 <- prcomp(PCA_set2_thres3, scale = TRUE)
+pc_set2 <- as.data.frame(pca_result_set2$x)
+sex <- unlist(categoricals_set2$sex)
+age <- unlist(categoricals_set2$age)
+ethnicity <- unlist(categoricals_set2$ethnicity)
+pc_set2$ID <- IDs_PCAset2
+pc_set2$sex <- sex
+pc_set2$age <- age
+pc_set2$ethnicity <- ethnicity
+
+p1 <- ggplot(pc_set2, aes(x = PC1, y = PC2, col = factor(ID))) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Set3", labels=c("donor 1", "donor 2", "donor 3", "donor 4", "donor 5", "donor 6")) +
+  labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+```
+
+```{r}
+p2 <- ggplot(pc_set2, aes(x = PC1, y = PC2, col = sex)) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Set2", labels=c("female", "male")) +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+p3 <- ggplot(pc_set2, aes(x = PC1, y = PC2, col = age)) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  #scale_colour_brewer(palette = "Set2") +
+ # labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+p4 <- ggplot(pc_set2, aes(x = PC1, y = PC2, col = ethnicity)) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Accent", labels = c("African American", "Caucasian", "Hispanic")) +
+ # labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+combinedPlots <- grid.arrange(p1, p2, p3, p4, ncol= 2)
+ggsave("./output/figures/PCA2_CVR3_allCategoricals.jpg", combinedPlots, units = "cm", width = 14, height = 12, scale = 2, dpi = 300)
+```
+
+
+# outlier identification and removal
+```{r}
+# removal of 25 outliers identified with mahalanobis distance
+pc_matrix <- as.matrix(pc_set2[, c("PC1", "PC2")])
+center <- colMeans(pc_matrix)
+cov_matrix <- cov(pc_matrix)
+mahalanobis_dist <- mahalanobis(pc_matrix, center, cov_matrix)
+# define the threshold for outliers based on  chi distribution
+alpha <- 0.01
+cutoff <- qchisq(1 - alpha, df = 2)
+outlier_indices <- which(mahalanobis_dist > cutoff)
+outlier_ids <- rownames(pc_set1)[outlier_indices]
+
+# visualize
+pc_set2$outlier <- "No"
+pc_set2$outlier[outlier_indices] <- "Yes"
+
+o1 <- ggplot(pc_set2, aes(x = PC1, y = PC2, color = outlier)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(values = c("No" = "black", "Yes" = "red")) +
+  theme_minimal() +
+  labs(title = "PCA plot with outliers highlighted") +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+
+PCA_set2_thres3_mod <- rbind(CVR3, Control3) 
+PCA_set2_thres3_mod <- PCA_set2_thres3_mod %>%
+  rowid_to_column() %>%
+  filter(!rowid %in% outlier_ids) %>%
+  select(-rowid)
+
+n_outliersRem_CVR3 <- nrow(CVR3) - sum(outlier_indices <= nrow(CVR3))
+n_outliersRem_Control3 <- nrow(Control3) - (length(outlier_indices) - sum(outlier_indices <= nrow(CVR3)))
+
+IDs_PCAset2 <- as.factor(unlist(result_df_CVR3[1, ]))
+pca_result_set2_mod <- prcomp(PCA_set2_thres3_mod, scale = TRUE)
+pc_set2_mod <- as.data.frame(pca_result_set2_mod$x)
+pc_set2_mod$ID <- IDs_PCAset2[-as.numeric(outlier_ids)]
+
+o2 <- ggplot(pc_set2_mod, aes(x = PC1, y = PC2, col = factor(ID))) +
+  geom_point(size = 5, pch = 20) +
+  theme(legend.title=element_blank()) +
+  scale_colour_brewer(palette = "Set3", labels=c("donor 1", "donor 2", "donor 3", "donor 4", "donor 5", "donor 6")) +
+  labs(color = "donor id") +
+  theme_minimal() +
+    force_panelsizes(rows = unit(8, "cm"),
+                   cols = unit(10, "cm"))
+outliersCombined <- grid.arrange(o1, o2, ncol = 1)
+ggsave("./output/figures/PCA2_CVR3_outliersRemoved.pdf", outliersCombined, units = "cm", width = 12, height = 10, scale = 2, dpi = 300)
+```
+
+# plot 10 randomly selected genes to see the distribution
+```{r}
+
+plot_gene_histograms <- function(data, num_genes = 20, binwidth = NULL) {
+  # Get all gene names (column names)
+  gene_names <- colnames(data)
+  
+  # Randomly select genes
+  set.seed(111)  # For reproducibility
+  selected_genes <- sample(gene_names, num_genes)
+  
+  # Convert to long format for ggplot
+  data_long <- data %>%
+    select(all_of(selected_genes)) %>%
+    pivot_longer(cols = everything(), 
+                 names_to = "Gene", 
+                 values_to = "Expression")
+  
+  # Create the histogram plot with facets
+  p <- ggplot(data_long, aes(x = Expression)) +
+    geom_histogram(aes(y = after_stat(density)), 
+                  fill = "steelblue", 
+                  color = "black", 
+                  alpha = 0.7,
+                  binwidth = binwidth) +
+    geom_density(color = "red") +
+    facet_wrap(~ Gene, scales = "free", ncol = 5) +
+    theme_bw() +
+    theme(
+      strip.background = element_rect(fill = "lightgrey"),
+      strip.text = element_text(face = "bold"),
+      axis.title = element_text(size = 12),
+      axis.text = element_text(size = 8),
+      plot.title = element_text(hjust = 0.5, size = 14, face = "bold")
+    ) +
+    labs(
+      title = "Expression Distribution of 20 Randomly Selected Genes",
+      x = "Expression Level",
+      y = "Density"
+    )
+  
+  return(p)
+}
+
+data <- PCA_set1_thres2
+plot_gene_histograms(data)
+ggsave("./output/figures/Dist_20RandGenes_CVR2.pdf", units = "cm", width = 20, height = 30, scale = 2, dpi = 300)
+```
+
+# differential gene expression
+* use cleaned data sets (outlier removed)
+
+```{r}
+input_exp_CVR2 <- t(PCA_set1_thres2_mod)
+input_exp_CVR3 <- t(PCA_set2_thres3_mod)
+```
+
+# Contrast matrix for CVR2
+
+```{r}
+# Create a design matrix
+region <- factor(c(rep("CVR2", n_outliersRem_CVR2), rep("CVR2_Con", n_outliersRem_Control2)))
+design <- model.matrix(~0 + region)
+colnames(design) <- levels(region)
+cont_matrix <- makeContrasts(CVR2 - CVR2_Con, levels = design)
+
+print(cont_matrix)
+```
+# Differential gene expression
+```{r}
+# Fit the expression matrix to a linear model
+fit <- lmFit(input_exp_CVR2, design)
+fit_contrast <- contrasts.fit(fit, cont_matrix)
+
+# Bayes statistics of differential expression
+
+fit_contrast <- eBayes(fit_contrast)
+
+# Generate a vulcano plot to visualize differential expression
+volcanoplot(fit_contrast)
+all_genes_CVR2 <- topTable(fit_contrast, number = Inf, adjust = "BH")
+stat_CVR2 <- as.data.frame(all_genes_CVR2$t)
+stat_CVR2 <- stat_CVR2 %>%
+  mutate(geneName = rownames(all_genes_CVR2),
+         pAdjust = all_genes_CVR2$adj.P.Val,
+         logFC = all_genes_CVR2$logFC) %>%
+  rename(t = `all_genes_CVR2$t`)
+
+# save for pathway enrichment analysis
+
+saveRDS(stat_CVR2, "/Users/mira_erhart/Documents/sideProject/data/FrontoTemporalDementia/stat_CVR2.RDS")
+
+# Summary of results (number of differentially expressed genes)
+result <- decideTests(fit_contrast, adjust.method = "BH")
+
+significant_genes <- top_genes[top_genes$adj.P.Val < 0.001, ]
+summary(significant_genes)
+
+summary(result)
+```
+
+
+```{r}
+source("/Users/mira_erhart/Desktop/GitHub/FrontoTemporalDementia/limma_volcano_plot.R")
+volcano_plot_CVR2 <- limma_volcano_plot(
+   fit_contrast,            # Your limma eBayes object
+   plot_title = "CVR2 vs Control Gene Expression",
+   p_cutoff = 0.01,         # Adjusted p-value threshold
+   lfc_cutoff = 0.2,          # Log2 fold change threshold
+   label_top_n = 10,        # Label top 10 genes in each direction
+   )
+
+volcano_plot_CVR2
+
+ggsave("./output/figures/DiffGeneExp_volcano_CVR2.pdf", volcano_plot_CVR2, units = "cm", width = 12, height = 10, scale = 2, dpi = 300)
+```
+
+# Contrast and design for CVR 3
+```{r}
+region <- factor(c(rep("CVR3", n_outliersRem_CVR3), rep("CVR3_Con", n_outliersRem_Control3)))
+design <- model.matrix(~0 + region)
+colnames(design) <- levels(region)
+cont_matrix <- makeContrasts(Thres3Comp = CVR3 - CVR3_Con, levels = design)
+
+print(cont_matrix)
+```
+# Differential gene expression for CVR3
+```{r}
+# Fit the expression matrix to a linear model
+fit <- lmFit(input_exp_CVR3, design)
+# Compute contrast
+fit_contrast <- contrasts.fit(fit, cont_matrix)
+# Bayes statistics of differential expression
+# *There are several options to tweak!*
+fit_contrast <- eBayes(fit_contrast)
+all_genes_CVR3 <- topTable(fit_contrast, number = Inf, adjust = "BH")
+stat_CVR3 <- as.data.frame(all_genes_CVR3$t)
+stat_CVR3 <- stat_CVR3 %>%
+  mutate(geneName = rownames(all_genes_CVR3),
+         pAdjust = all_genes_CVR3$adj.P.Val,
+         logFC = all_genes_CVR3$logFC) %>%
+  rename(t = `all_genes_CVR3$t`)
+
+# save for pathway enrichment analysis
+
+saveRDS(stat_CVR3, "./data/FrontoTemporalDementia/stat_CVR3.RDS")
+
+fit_treat <- treat(fit_contrast, lfc = log2(1.5))
+treat_results <- topTreat(fit_treat, number=Inf)
+
+
+# Summary of results (number of differentially expressed genes)
+result <- decideTests(fit_contrast)
+summary(result)
+top_genes <- topTable(fit_contrast, adjust = "BH")
+```
+
+```{r}
+volcano_plot_CVR3 <- limma_volcano_plot(
+   fit_contrast,            # Your limma eBayes object
+   plot_title = "CVR3 vs Control Gene Expression",
+   p_cutoff = 0.01,         # Adjusted p-value threshold
+   lfc_cutoff = 0.2,          # Log2 fold change threshold
+   label_top_n = 10,        # Label top 10 genes in each direction
+   )
+
+volcano_plot_CVR3
+
+ggsave("./output/figures/DiffGeneExp_volcano_CVR3.pdf", volcano_plot_CVR3, units = "cm", width = 12, height = 10, scale = 2, dpi = 300)
+```
+
+# repeat limma analysis with doner as additional factor
+
+```{r}
+donor <- as.factor(unlist(result_df_CVR3[1,]))
+region <- factor(c(rep("CVR3", row_CVR3), rep("CVR3_Con", row_CVR3_con)))
+design <- model.matrix(~donor + region)
+
+fit <- lmFit(input_exp_CVR3, design)
+#contrast_matrix <- coef(fit)[grep("CVR3", colnames(coef(fit)))]
+contrast_col <- ncol(design) 
+
+```
+
+```{r}
+# Compute contrast
+fit_contrast <- contrasts.fit(fit, c(0, 0, 0, 0, 0, 0, 1))
+# Bayes statistics of differential expression
+# *There are several options to tweak!*
+fit_contrast <- eBayes(fit_contrast)
+# Generate a vulcano plot to visualize differential expression
+volcanoplot(fit_contrast)
+# Generate a list of top 100 differentially expressed genes
+top_genes <- topTable(fit_contrast, number = 100, adjust = "BH")
+# Summary of results (number of differentially expressed genes)
+result <- decideTests(fit_contrast)
+summary(result)
+top_genes <- topTable(fit_contrast, adjust = "BH")
+```
+
+
