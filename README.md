@@ -20,17 +20,18 @@ The three analysis files are meant to be run in order: `02` reads the tables wri
 
 ## Requirements
 
+- please see the `requirements.txt`file for a snapshot documentation of code language version + packages
+
 **Python (step 01)**
 
-- Python 3 with [abagen](https://abagen.readthedocs.io/) (version 0.1 or newer; `pip install abagen`) and Jupyter.
+- Python 3.12.8 with [abagen](https://abagen.readthedocs.io/) (version 0.1.4) and Jupyter.
 
 **R (steps 02 and 03)**
 
 - R with the packages `dplyr`, `tidyverse`, `ggh4x`, `RColorBrewer`, `gridExtra`, `ggrepel`, `ggplot2`, `knitr` and `rmarkdown` (CRAN) and `limma`, `clusterProfiler` and `org.Hs.eg.db` (Bioconductor).
 - [Quarto](https://quarto.org/) to render `03_gene_set_analysis.qmd` (bundled with recent RStudio versions).
-
+- for `BioManager`you may need:
 ```r
-install.packages(c("dplyr", "tidyverse", "ggh4x", "RColorBrewer", "gridExtra", "ggrepel", "knitr", "rmarkdown"))
 if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
 BiocManager::install(c("limma", "clusterProfiler", "org.Hs.eg.db"))
 ```
