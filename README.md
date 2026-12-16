@@ -1,6 +1,6 @@
 # Differential gene expression and pathway enrichment analysis of frontotemporal dementia CVR maps
 
-This repository contains the code for a transcriptomic analysis of the cross-validation ratio (CVR) map of frontotemporal dementia published by Koutsouleris et al. (2022). It addresses the following research question:
+This repository contains the code for a transcriptomic comparison of highly versus poorly predictive structural neuroimaging features in different brain regions. The masks for regional comparison were built on the cross-validation ratio (CVR) map of frontotemporal dementia published by Koutsouleris et al. (2022). It addresses the following research question:
 
 > Do regions with high vs. low predictive value for frontotemporal dementia show differential gene expression and, if so, to which pathways do these genes map?
 
