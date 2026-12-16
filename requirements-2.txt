@@ -1,0 +1,30 @@
+# Environment overview for FrontoTemporalDementia_Neuroimaging-geneExpr
+# This records direct project dependencies, not every transitive package.
+#
+# Languages / platform recorded:
+#   Python 3.12.8
+#   R 4.5.0
+#   macOS 26.5.2, x86_64-apple-darwin20
+#
+# Python (step 01; installable with pip)
+# abagen version is 0.1.4
+# jupyter
+# ipykernel
+
+# R packages (versions copied from sessionInfo(); these comments are an inventory,
+# not pip requirements. Install CRAN packages with install.packages() and
+# Bioconductor packages with BiocManager::install().)
+# CRAN:
+# dplyr==1.2.1
+# tidyverse==2.0.0
+# ggh4x==0.3.1
+# RColorBrewer==1.1-3
+# gridExtra==2.3
+# ggrepel==0.9.7
+# ggplot2==4.0.2
+# knitr==1.51
+# rmarkdown==2.30
+# Bioconductor:
+# limma==3.66.0
+# clusterProfiler==4.17.0
+# org.Hs.eg.db==3.21.0
